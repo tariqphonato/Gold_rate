@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Varanasi Gold & Silver Rates – 7-Day Forecast</title>
+<style>
+  :root { --bg:#faf8f3; --card:#fff; --ink:#1f1d1a; --mute:#6b665d; --line:#e7e2d7;
+          --gold:#b8860b; --silver:#6b7a8f; --up:#1a7f37; --down:#c0392b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16151a; --card:#1f1e24; --ink:#eeeae2; --mute:#a39d92; --line:#34323a;
+            --gold:#e0b341; --silver:#a9b6c8; --up:#4cc46b; --down:#ef6b5b; } }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink) }
+  main { max-width:1000px; margin:auto; padding:24px 16px 48px }
+  h1 { font-size:24px; margin:0 } h2 { font-size:17px; margin:0 0 12px }
+  .sub { color:var(--mute); font-size:13px }
+  header { display:flex; justify-content:space-between; align-items:end; gap:12px; flex-wrap:wrap; margin-bottom:20px }
+  button { font:inherit; padding:7px 14px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; cursor:pointer }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:16px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px }
+  .tile .k { color:var(--mute); font-size:13px } .tile .v { font-size:26px; font-weight:650; font-variant-numeric:tabular-nums }
+  .tile.gold .v { color:var(--gold) } .tile.silver .v { color:var(--silver) }
+  section.card { margin-bottom:16px; overflow-x:auto }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+  th, td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap }
+  th:first-child, td:first-child { text-align:left } th { color:var(--mute); font-weight:500; font-size:13px }
+  .rng { color:var(--mute); font-size:12px }
+  .odds { display:flex; gap:24px; flex-wrap:wrap } .odds b { font-size:22px }
+  .up { color:var(--up) } .down { color:var(--down) }
+  ul { margin:0; padding:0; list-style:none } li { padding:8px 0; border-bottom:1px solid var(--line) }
+  li:last-child { border:0 } li a { color:var(--ink) } li .sub { margin-right:8px }
+  svg text { fill:var(--mute); font-size:11px }
+  .legend { display:flex; gap:16px; font-size:13px; color:var(--mute); margin-top:6px }
+  .sw { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:5px }
+  #err { color:var(--down) } .note { color:var(--mute); font-size:13px }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Varanasi Gold &amp; Silver — 7-Day Forecast</h1>
+      <div class="sub" id="meta">Loading today's rates…</div>
+    </div>
+    <button id="refresh">Refresh now</button>
+  </header>
+  <div id="err"></div>
+
+  <div class="grid" id="tiles"></div>
+
+  <section class="card">
+    <h2>Chance the price on day 7 is lower than today</h2>
+    <div class="odds" id="odds"></div>
+    <p class="note">Based on the last 30 days of price movement. Close to 50% means the model cannot call the direction.</p>
+  </section>
+
+  <section class="card">
+    <h2>24K gold: last 30 days and next 7 (₹ per 10 g)</h2>
+    <svg id="gchart" width="100%" height="240" role="img" aria-label="24K gold price history and forecast"></svg>
+    <div class="legend"><span><i class="sw" style="background:var(--gold)"></i>Past (estimated)</span>
+      <span><i class="sw" style="background:var(--gold);opacity:.5"></i>Forecast, shaded = 80% range</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Silver: last 30 days and next 7 (₹ per kg)</h2>
+    <svg id="schart" width="100%" height="240" role="img" aria-label="Silver price history and forecast"></svg>
+  </section>
+
+  <section class="card">
+    <h2>7-day forecast</h2>
+    <table>
+      <thead><tr><th>Date</th><th>24K /10g</th><th>22K /10g</th><th>18K /10g</th><th>Silver /kg</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="note">Small grey numbers are the 80% range. Rates exclude 3% GST and making charges, like GoodReturns.</p>
+  </section>
+
+  <section class="card">
+    <h2>Market factors (last 5 trading days)</h2>
+    <table>
+      <thead><tr><th>Factor</th><th>Now</th><th>5-day change</th><th>A rise usually pushes gold</th></tr></thead>
+      <tbody id="factors"></tbody>
+    </table>
+    <p class="note">For context only: over 5 years these moved together with gold but did not predict the next week, so they don't change the forecast.</p>
+  </section>
+
+  <section class="card">
+    <h2>News that can move the rate (last 3 days)</h2>
+    <ul id="news"></ul>
+  </section>
+
+  <p class="note">Today's rates: goodreturns.in (Varanasi). Forecast: international gold/silver futures × USD/INR, trend + volatility model.
+    Past 30 days are estimated from international prices. Not financial advice.</p>
+</main>
+
+<script>
+const inr = n => n == null ? "–" : "₹" + Math.round(n).toLocaleString("en-IN");
+const fmtDate = s => new Date(s + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+function chart(svg, hist, fc, key, lo, hi, color) {
+  const W = svg.clientWidth || 900, H = 240, P = { l: 70, r: 10, t: 10, b: 24 };
+  const pts = [...hist.map(h => ({ d: h.date, v: h[key] })).filter(p => p.v), ...fc.map(f => ({ d: f.date, v: f[key], lo: f[lo], hi: f[hi] }))];
+  const all = pts.flatMap(p => [p.v, p.lo, p.hi]).filter(Boolean);
+  const min = Math.min(...all), max = Math.max(...all), n = pts.length;
+  const x = i => P.l + i * (W - P.l - P.r) / (n - 1), y = v => P.t + (max - v) / (max - min) * (H - P.t - P.b);
+  const nh = pts.length - fc.length, line = a => a.map(([i, v], k) => (k ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1)).join("");
+  const band = [[nh - 1, pts[nh - 1].v], ...fc.map((f, k) => [nh + k, f[hi]])].concat(fc.map((f, k) => [nh + k, f[lo]]).reverse());
+  let s = "";
+  for (let k = 0; k <= 4; k++) { const v = min + (max - min) * k / 4;
+    s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${y(v) + 4}" text-anchor="end">${inr(v)}</text>`; }
+  [0, nh - 1, n - 1].forEach(i => s += `<text x="${x(i)}" y="${H - 6}" text-anchor="${i ? (i === n - 1 ? "end" : "middle") : "start"}">${fmtDate(pts[i].d)}</text>`);
+  s += `<path d="${line(band)}Z" fill="${color}" opacity=".15"/>`;
+  s += `<path d="${line(pts.slice(0, nh).map((p, i) => [i, p.v]))}" fill="none" stroke="${color}" stroke-width="2.5"/>`;
+  s += `<path d="${line([[nh - 1, pts[nh - 1].v], ...fc.map((f, k) => [nh + k, f[key]])])}" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="5 4"/>`;
+  s += `<line x1="${x(nh - 1)}" x2="${x(nh - 1)}" y1="${P.t}" y2="${H - P.b}" stroke="var(--mute)" stroke-dasharray="2 3"/>`;
+  svg.innerHTML = s;
+}
+
+function render(r) {
+  $("meta").textContent = `Today's rates from GoodReturns · updated ${new Date(r.generated).toLocaleString("en-IN")} · international data to ${r.futures_date}`;
+  const t = r.today, tiles = $("tiles"); tiles.replaceChildren();
+  [["24K gold /10g", t["24K"], "gold"], ["22K gold /10g", t["22K"], "gold"], ["18K gold /10g", t["18K"], "gold"], ["Silver /kg", t.Silver, "silver"]]
+    .forEach(([k, v, c]) => { const d = el("div", null, "card tile " + c); d.append(el("div", k, "k"), el("div", inr(v), "v"));
+      d.append(el("div", c === "gold" ? `${inr(v / 10)} per gram` : `${inr(v / 100)} per 10 g`, "sub")); tiles.append(d); });
+
+  const odds = $("odds"); odds.replaceChildren();
+  [["Gold", r.p_lower_day7.gold], ["Silver", r.p_lower_day7.silver]].forEach(([k, p]) => {
+    const d = el("div"); d.append(el("b", Math.round(p * 100) + "%", p > .5 ? "down" : "up"), el("div", `${k} lower on ${fmtDate(r.forecast.at(-1).date)}`, "sub")); odds.append(d); });
+
+  const rows = $("rows"); rows.replaceChildren();
+  r.forecast.forEach(f => { const tr = el("tr"); tr.append(el("td", fmtDate(f.date)));
+    const g = el("td", inr(f["24K"])); g.append(el("div", `${inr(f.gold_lo)} – ${inr(f.gold_hi)}`, "rng")); tr.append(g);
+    tr.append(el("td", inr(f["22K"])), el("td", inr(f["18K"])));
+    const s = el("td", inr(f.Silver)); s.append(el("div", `${inr(f.silver_lo)} – ${inr(f.silver_hi)}`, "rng")); tr.append(s);
+    rows.append(tr); });
+
+  const fb = $("factors"); fb.replaceChildren();
+  r.factors.forEach(f => { const tr = el("tr");
+    tr.append(el("td", f.name), el("td", f.value == null ? "–" : f.value.toFixed(2)),
+      el("td", f.chg5d == null ? "unavailable" : (f.chg5d > 0 ? "+" : "") + f.chg5d.toFixed(2) + "%", f.chg5d > 0 ? "up" : "down"),
+      el("td", f.effect)); fb.append(tr); });
+
+  const nl = $("news"); nl.replaceChildren();
+  if (!r.news.length) nl.append(el("li", "News unavailable right now.", "sub"));
+  r.news.forEach(n => { const li = el("li"); li.append(el("span", n.date, "sub"));
+    const a = el("a", n.title); if (/^https?:\/\//.test(n.link)) { a.href = n.link; a.target = "_blank"; a.rel = "noopener"; }
+    li.append(a); nl.append(li); });
+
+  chart($("gchart"), r.history, r.forecast, "24K", "gold_lo", "gold_hi", "var(--gold)");
+  chart($("schart"), r.history, r.forecast, "Silver", "silver_lo", "silver_hi", "var(--silver)");
+}
+
+let last;
+async function load(fresh) {
+  $("refresh").disabled = true; $("err").textContent = "";
+  try {
+    const res = await fetch("data.json?" + (fresh ? "fresh=1&" : "") + Date.now())  // relative: works locally and on GitHub Pages;
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.status);
+    render(last = r);
+  } catch (e) { $("err").textContent = "Could not load rates: " + e.message; }
+  $("refresh").disabled = false;
+}
+$("refresh").onclick = () => load(true);
+addEventListener("resize", () => last && render(last));
+load();
+setInterval(load, 30 * 60 * 1000); // ponytail: re-fetch every 30 min while the tab is open
+</script>
+</body>
+</html>
