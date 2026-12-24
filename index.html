@@ -52,7 +52,7 @@
   <section class="card">
     <h2>Chance the price on day 7 is lower than today</h2>
     <div class="odds" id="odds"></div>
-    <p class="note">Based on the last 30 days of price movement. Close to 50% means the model cannot call the direction.</p>
+    <p class="note">Based on the 30-day trend, market factors, season and news. Close to 50% means the model cannot call the direction.</p>
   </section>
 
   <section class="card">
@@ -77,12 +77,28 @@
   </section>
 
   <section class="card">
-    <h2>Market factors (last 5 trading days)</h2>
+    <h2>What is moving the forecast</h2>
     <table>
-      <thead><tr><th>Factor</th><th>Now</th><th>5-day change</th><th>A rise usually pushes gold</th></tr></thead>
+      <thead><tr><th>Factor</th><th>Now</th><th>5-day change</th><th>Usually pushes gold</th><th>Effect on day-7 gold</th><th>Effect on day-7 silver</th></tr></thead>
       <tbody id="factors"></tbody>
     </table>
-    <p class="note">For context only: over 5 years these moved together with gold but did not predict the next week, so they don't change the forecast.</p>
+    <p class="note">Market and season effects are learned from 5 years of prices, so they can differ from the usual direction. They come on top of the
+      30-day trend. The news effect is a simple keyword count, not tested on past data, and always under 0.3%. <span id="premium"></span></p>
+  </section>
+
+  <section class="card">
+    <h2>How accurate has this been?</h2>
+    <table>
+      <thead><tr><th></th><th>Average miss</th><th>Miss, trend only</th><th>Miss, assuming no change</th><th>Direction right</th><th>Inside the range</th></tr></thead>
+      <tbody id="acc"></tbody>
+    </table>
+    <p class="note" id="accnote"></p>
+  </section>
+
+  <section class="card">
+    <h2>Coming up (next 45 days)</h2>
+    <ul id="events"></ul>
+    <p class="note">The forecast range is made 10% wider from the day of a Fed, RBI or US inflation announcement.</p>
   </section>
 
   <section class="card">
@@ -90,7 +106,7 @@
     <ul id="news"></ul>
   </section>
 
-  <p class="note">Today's rates: goodreturns.in (Varanasi). Forecast: international gold/silver futures × USD/INR, trend + volatility model.
+  <p class="note">Today's rates: goodreturns.in (Varanasi). Forecast: international gold/silver futures × USD/INR, trend, market factors, season and news.
     Past 30 days are estimated from international prices. Not financial advice.</p>
 </main>
 
@@ -139,9 +155,22 @@ function render(r) {
 
   const fb = $("factors"); fb.replaceChildren();
   r.factors.forEach(f => { const tr = el("tr");
-    tr.append(el("td", f.name), el("td", f.value == null ? "–" : f.value.toFixed(2)),
-      el("td", f.chg5d == null ? "unavailable" : (f.chg5d > 0 ? "+" : "") + f.chg5d.toFixed(2) + "%", f.chg5d > 0 ? "up" : "down"),
-      el("td", f.effect)); fb.append(tr); });
+    const pct = v => (v > 0 ? "+" : "") + v.toFixed(2) + "%", dir = v => v > 0 ? "up" : "down";
+    tr.append(el("td", f.name), el("td", f.text ?? (f.value == null ? "unavailable" : f.value.toFixed(2))),
+      f.chg5d == null ? el("td", "–") : el("td", pct(f.chg5d), dir(f.chg5d)), el("td", f.effect),
+      el("td", pct(f.push_gold), dir(f.push_gold)), el("td", pct(f.push_silver), dir(f.push_silver))); fb.append(tr); });
+  $("premium").textContent = `Varanasi 24K is ${r.local_premium.toFixed(1)}% above the international price (duty and local premium); the forecast keeps that gap unchanged.`;
+
+  const ab = $("acc"); ab.replaceChildren();
+  [["Gold", r.accuracy.gold], ["Silver", r.accuracy.silver]].forEach(([k, a]) => { const tr = el("tr");
+    tr.append(el("td", k), ...[a.error, a.error_trend_only, a.error_no_change].map(v => el("td", v.toFixed(2) + "%")),
+      ...[a.direction, a.in_range].map(v => el("td", Math.round(v * 100) + "%"))); ab.append(tr); });
+  $("accnote").textContent = `Tested on ${r.accuracy.gold.weeks} past weeks of international prices in rupees, using only data known at the time. ` +
+    "News, event widening and local price changes are not part of this test. If the first three numbers are close, the extra factors add little.";
+
+  const ev = $("events"); ev.replaceChildren();
+  if (!r.events.length) ev.append(el("li", "Nothing scheduled.", "sub"));
+  r.events.forEach(e => { const li = el("li"); li.append(el("span", fmtDate(e.date), "sub"), e.name); ev.append(li); });
 
   const nl = $("news"); nl.replaceChildren();
   if (!r.news.length) nl.append(el("li", "News unavailable right now.", "sub"));
